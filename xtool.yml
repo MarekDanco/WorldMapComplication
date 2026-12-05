@@ -1,0 +1,5 @@
+version: 1
+# Change "marek" to anything unique to you before signing.
+bundleID: com.marek.WorldMap
+platform: watchos
+infoPath: Support/Info.plist
