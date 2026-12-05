@@ -27,17 +27,25 @@ location, and **no text line** (coordinates can be switched on in the app).
 Upstream xtool only does iOS. Oscar Acevedo's branch adds watchOS builds,
 watch signing and a Python helper that installs straight onto the watch.
 
+> **Sign-in fails on the fork's branch as published (checked 2026-12-05).** It predates upstream's
+> fix for Apple's block on Android anisette, so `xtool setup` stops with HTTP 403 at
+> `startMachineProvisioning`. The working build here is a local branch, `watchos-on-upstream`
+> in `~/xtool-watch`: the fork's two watch commits cherry-picked onto upstream `main` (27c3022),
+> with 7 conflicts resolved by hand. Sign-in then gets anisette data from the third-party server
+> `mac-ani.jkcoxson.com`. Your password still goes only to Apple.
+
 ```bash
 git clone -b feat/experimental-watchos https://github.com/oacevedo/xtool.git ~/xtool-watch
 cd ~/xtool-watch
 swift build --product xtool -c release
-sudo install .build/release/xtool /usr/local/bin/xtool
+# Symlink, don't copy: the binary loads libXADI.so from its own folder.
+ln -sfn ~/xtool-watch/.build/release/xtool ~/.local/bin/xtool
 xtool setup          # login mode 1 (Password) for a free Apple ID, then the path to Xcode_27*.xip
 swift sdk list       # should list "darwin"
 ```
 
-The SDK must include `WatchOS.platform`. The fork keeps it when it builds the SDK
-from the xip.
+The SDK must include `WatchOS.platform`. The default (non-`--slim`) SDK install
+keeps it.
 
 ## 2. Prepare the watch (once)
 
@@ -93,5 +101,5 @@ access. Then long-press the face → **Edit** → complications → bottom slot 
 - ClockKit-only complications in a single-target watch app should work on watchOS 10,
   but this hasn't been verified on a device. If World Map doesn't show up in the
   complication list, tell Claude. The fallback is adding WidgetKit-extension support to the fork.
-- This project's Swift code hasn't been compiled yet (no Apple SDK where it was written).
-  Expect a small compile fix or two on the first `xtool dev build`. Paste the errors to Claude.
+- The Swift code compiles cleanly against the Xcode 27.2 SDK for `arm64_32` (checked 2026-12-05).
+  ClockKit, including the SwiftUI full-view template, is still in that SDK.
