@@ -131,11 +131,14 @@ Developer account ($99/year) signs for a year instead.
 ## Customising
 
 - **Colours:** the properties at the top of `WorldMapView` in `Sources/WorldMap/WorldMapView.swift`.
-- **Dot density and map extent:** download the land outlines from
+- **Dot spacing and size:** `dotPitchPixels` and `dotPixels` in `WorldMapView`, in device pixels.
+  The app fits as many dots as the canvas holds at that spacing, always on whole pixels, so dots
+  stay crisp. The map keeps one shape (19:6) and shrinks when the coordinates line is on.
+- **Map extent:** download the land outlines from
   `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_land.geojson`,
-  install `shapely`, then run
-  `python3 tools/make_mask.py ne_110m_land.geojson Sources/WorldMap/LandMask.swift 96 32 78 -58`.
-  The arguments are columns, rows, top latitude and bottom latitude.
+  install `shapely` (version 2), then run
+  `python3 tools/make_mask.py ne_110m_land.geojson Sources/WorldMap/LandMask.swift 0.5 78 -58`.
+  The arguments are the cell size in degrees, the top latitude and the bottom latitude.
 - **Preview without a watch:** after `pip install pillow`, run
   `python3 tools/preview.py Sources/WorldMap/LandMask.swift out.png 2026-12-07T10:00:00Z [lat lon] [--caption]`.
   It is a Python port of the drawing code and renders at 4× the 44 mm size.
@@ -168,7 +171,8 @@ Developer account ($99/year) signs for a year instead.
 | `Sources/WorldMap/WorldMapView.swift` | SwiftUI drawing of the map, the curve and the marker |
 | `Sources/WorldMap/Solar.swift` | Sun position (NOAA formulas) |
 | `Sources/WorldMap/LocationStore.swift` | GPS fix on request, saved settings |
-| `Sources/WorldMap/LandMask.swift` | Generated land mask (`tools/make_mask.py`) |
+| `Sources/WorldMap/LandMask.swift` | Generated land bitmap (`tools/make_mask.py`) |
+| `Sources/WorldMap/LandGrid.swift` | Turns the bitmap into a pixel-exact dot grid for the canvas |
 | `Sources/LLDGuard/`, `Support/lld-order.txt` | Workaround for the linker bug |
 | `Support/Info.plist`, `xtool.yml` | App metadata and xtool config |
 | `tools/renew.sh` | Build, sign and install |

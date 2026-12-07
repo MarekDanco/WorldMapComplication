@@ -19,10 +19,14 @@ The user keeps the watch in Low Power Mode + airplane mode, so: no network, mini
   and is saved in UserDefaults. The default is Prague (50.09 N, 14.42 E). A tap listens
   until a fix is within 30 m, or for 60 s at most (best fix kept), then turns GPS off.
   Coordinates show 4 decimals (about 11 m).
-- Land mask: Natural Earth 110m land rasterised to 96×32 cells, 78°N–58°S
-  (`tools/make_mask.py` → `Sources/WorldMap/LandMask.swift`). It was 72×24 until 2026-12-07,
-  which looked most like Apple's map; the user picked 96×32 with a 4.5 pt marker so the
-  location reads more precisely.
+- Land mask: Natural Earth 110m land as a 720×272 bitmap in 0.5° cells, 78°N–58°S
+  (`tools/make_mask.py` → `Sources/WorldMap/LandMask.swift`, base64). The dot grid is built when
+  drawing (`LandGrid.swift`): 3 px pitch, 2 px dots, on whole device pixels, which gives 114×36
+  dots on the 44 mm complication. The earlier fixed grid had a fractional pitch (96×32 in 342 px)
+  and smeared half the dots. A dot is land if ≥ 25 % of the fine cells under it are.
+- Map shape: the map keeps the 44 mm complication's own 19:6 shape. That stretches continents
+  about 20 % sideways versus equirectangular, which the user accepted (2026-12-07) over cropping to
+  72°N–42°S. With the coordinates line on, the map shrinks (76×24 dots) instead of flattening.
 - `tools/preview.py` is a Python port of the rendering. It matched Apple's own
   World Clock map on 2026-12-05 09:58 UTC.
 
@@ -59,6 +63,10 @@ The user keeps the watch in Low Power Mode + airplane mode, so: no network, mini
   the `LLDGuard` C target is a zero word that `Support/lld-order.txt` puts first in `__data`.
   `-u` is needed because SwiftPM hands it to the linker as an archive. Check after linking with
   `llvm-nm -n xtool/WorldMap.app/WorldMap | grep lld_guard` (it should be the first `__data` symbol).
+- Keep each complication view cheap. ClockKit draws a view for every timeline entry (144), and
+  builds are debug (`-Onone`). On 2026-12-07, building the dot grid for every view (about 200,000
+  bitmap reads; roughly 10 ms on x86, much slower on the S5) left the complication **blank with
+  no crash report**. `LandMask.grid` now caches per size.
 - Crash logs: `com.apple.crashreportcopymobile` works through the companion proxy (pymobiledevice3's
   `CrashReportsManager` on a `WatchConnection`); symbolize with the toolchain's `llvm-symbolizer`
   (`__TEXT` vmaddr is 0x4000).
