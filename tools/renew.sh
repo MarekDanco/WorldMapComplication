@@ -25,7 +25,9 @@ if command -v idevice_id >/dev/null && [ -z "$(idevice_id -l 2>/dev/null)" ]; th
 fi
 
 echo "== Build"
-xtool dev build
+# Release: debug Swift is many times slower, which made the app lag while ClockKit
+# redrew the 144-entry timeline after a location update.
+xtool dev build -c release
 
 # LLD on arm64_32 spills 4 zero bytes into the first word of __data (see Package.swift).
 # If the guard isn't first there, the build would crash on launch, so don't install it.

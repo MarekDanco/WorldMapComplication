@@ -15,10 +15,9 @@ struct ContentView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                TimelineView(.periodic(from: .now, by: 60)) { ctx in
-                    WorldMapView(date: ctx.date, marker: (store.latitude, store.longitude))
-                        .frame(height: 60)
-                }
+                MapPreview(lat: store.latitude, lon: store.longitude)
+                    .equatable()
+                    .frame(height: 60)
 
                 Text(formatCoordinates(lat: store.latitude, lon: store.longitude))
                     .font(.system(.footnote, design: .monospaced))
@@ -37,6 +36,19 @@ struct ContentView: View {
                     .font(.footnote)
             }
             .padding(.horizontal, 4)
+        }
+    }
+}
+
+/// The map on the app screen. Equatable, so SwiftUI redraws it only when the location
+/// changes (or each minute), not for every status message while the GPS is listening.
+private struct MapPreview: View, Equatable {
+    let lat: Double
+    let lon: Double
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { ctx in
+            WorldMapView(date: ctx.date, marker: (lat, lon))
         }
     }
 }

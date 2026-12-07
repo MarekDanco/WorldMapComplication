@@ -37,7 +37,9 @@ The user keeps the watch in Low Power Mode + airplane mode, so: no network, mini
   by Apple). Use branch `watchos-on-upstream` instead: the fork's commits on upstream main.
   It is checked out in `~/xtool-watch` and published on the user's fork
   `https://github.com/MarekDanco/xtool` (remote `mine`; `origin` there is Oscar's fork).
-- Build: `xtool dev build` (default triple `arm64_32-apple-watchos`, correct for Series 5).
+- Build: `xtool dev build -c release` (default triple `arm64_32-apple-watchos`, correct for Series 5).
+  Use release, as `tools/renew.sh` does: the debug build made the app lag after a location update
+  while ClockKit redrew the timeline (fixed 2026-12-07).
 - Sign: `xtool dev sign-watch xtool/WorldMap.app --device-info <.watchos/device.json>`.
 - Install: `tools/watchos/watch_device.py --install …` from the fork (pymobiledevice3 11.31.0,
   through the USB-connected iPhone, which needs `usbmuxd`).
@@ -64,7 +66,7 @@ The user keeps the watch in Low Power Mode + airplane mode, so: no network, mini
   `-u` is needed because SwiftPM hands it to the linker as an archive. Check after linking with
   `llvm-nm -n xtool/WorldMap.app/WorldMap | grep lld_guard` (it should be the first `__data` symbol).
 - Keep each complication view cheap. ClockKit draws a view for every timeline entry (144), and
-  builds are debug (`-Onone`). On 2026-12-07, building the dot grid for every view (about 200,000
+  debug builds (`-Onone`) are many times slower. On 2026-12-07, building the dot grid for every view (about 200,000
   bitmap reads; roughly 10 ms on x86, much slower on the S5) left the complication **blank with
   no crash report**. `LandMask.grid` now caches per size.
 - Crash logs: `com.apple.crashreportcopymobile` works through the companion proxy (pymobiledevice3's

@@ -73,7 +73,9 @@ final class LocationStore: NSObject, ObservableObject, CLLocationManagerDelegate
                 if loc.horizontalAccuracy < self.best?.horizontalAccuracy ?? .infinity { self.best = loc }
             }
             guard let best = self.best else { return }
-            self.status = "Locating… ±\(Int(best.horizontalAccuracy.rounded())) m"
+            // Every assignment redraws the screen, so only set it when the text changes.
+            let text = "Locating… ±\(Int(best.horizontalAccuracy.rounded())) m"
+            if self.status != text { self.status = text }
             // With Precise Location off, fixes stay kilometres wide, so waiting is pointless.
             if best.horizontalAccuracy <= self.goodEnough || manager.accuracyAuthorization == .reducedAccuracy {
                 self.finish()
