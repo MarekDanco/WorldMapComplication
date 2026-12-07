@@ -1,7 +1,8 @@
 """Python port of Solar.swift, LandGrid.swift and WorldMapView.swift, to preview the complication.
 
 Renders the 44 mm graphic-rectangular complication (171x54 pt, 2 px per pt) at 4 image pixels
-per point, so each device pixel is a 2x2 block.
+per point, so each device pixel is a 2x2 block. It draws at 4x that and averages down: dots on
+whole pixels stay crisp, and the curve and marker get smooth edges as on the watch.
 
 Usage: python3 preview.py LandMask.swift out.png "2026-12-07T10:00:00Z" [lat lon] [--caption]
 Needs Pillow.
@@ -72,16 +73,18 @@ def term_lat(lon):
 
 # --- Canvas: 171x54 pt at 2 px per pt; S image pixels per point
 W, H, SCALE, S = 171, 54, 2, 4
+AA = 4                           # supersampling for smooth curve and marker edges
+SI = S * AA                      # drawing pixels per point
 PITCH_PX, DOT_PX = 3, 2          # WorldMapView.dotPitchPixels, .dotPixels
 ASPECT_W, ASPECT_H = 19, 6       # MapLayout.aspectWidth, .aspectHeight
-img = Image.new("RGB", (W * S, H * S), "black")
+img = Image.new("RGB", (W * SI, H * SI), "black")
 d = ImageDraw.Draw(img)
 orange = (255, 159, 10)
 
 top = 0
 if caption:
     lat_s = f"{abs(mlat):.4f}°{'N' if mlat >= 0 else 'S'} {abs(mlon):.4f}°{'E' if mlon >= 0 else 'W'}"
-    d.text((0, 0), lat_s, fill=orange, font_size=13 * S)
+    d.text((0, 0), lat_s, fill=orange, font_size=13 * SI)
     top = 17
 
 # --- MapLayout, in device pixels of the canvas below the caption
@@ -93,7 +96,7 @@ if cols * PITCH_PX > w_px:
     rows = cols * ASPECT_H // ASPECT_W
 ox, oy = (w_px - cols * PITCH_PX) // 2, top * SCALE + (h_px - rows * PITCH_PX) // 2
 inset = (PITCH_PX - DOT_PX) // 2
-k = S // SCALE  # image pixels per device pixel
+k = SI // SCALE  # drawing pixels per device pixel
 print(f"dot grid {cols}x{rows}, map {cols * PITCH_PX}x{rows * PITCH_PX} px at ({ox}, {oy})")
 
 
@@ -124,10 +127,10 @@ for r in range(rows):
         d.rectangle([x * k, y * k, (x + DOT_PX) * k - 1, (y + DOT_PX) * k - 1], fill=col)
 
 pts = [(X(lon), Y(term_lat(lon))) for lon in (-180 + 3 * i for i in range(121))]
-d.line(pts, fill=orange, width=int(1.5 * S))
+d.line(pts, fill=orange, width=int(1.5 * SI), joint="curve")
 
 px, py = X(mlon), Y(mlat)
-d.ellipse([px - 2.25 * S, py - 2.25 * S, px + 2.25 * S, py + 2.25 * S], fill="black")
-d.ellipse([px - 1.25 * S, py - 1.25 * S, px + 1.25 * S, py + 1.25 * S], fill=orange)
+d.ellipse([px - 2.25 * SI, py - 2.25 * SI, px + 2.25 * SI, py + 2.25 * SI], fill="black")
+d.ellipse([px - 1.25 * SI, py - 1.25 * SI, px + 1.25 * SI, py + 1.25 * SI], fill=orange)
 
-img.save(sys.argv[2])
+img.resize((W * S, H * S), Image.BOX).save(sys.argv[2])
