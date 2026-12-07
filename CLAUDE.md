@@ -71,7 +71,8 @@ The user keeps the watch in Low Power Mode + airplane mode, so: no network, mini
    and the first `xtool dev build`.
 2. Done 2026-12-07: paired the watch, enabled Developer Mode, signed, installed, and added the complication to the face.
 3. Done 2026-12-07: tinted-face colours, precise GPS fix, 96×32 map, and the LLD workaround, all confirmed on the wrist.
-4. Re-sign and reinstall before the free profile expires (7 days after each signing; last signed 2026-12-07).
+4. Renew with `tools/renew.sh` before the free profile expires (7 days after each signing). The user runs it
+   manually when they remember (they turned down automatic renewal and a paid account on 2026-12-07).
 
 ## Privacy
 `.watchos/` (pairing keys, watch UDID) and signed builds must never be committed or shared.

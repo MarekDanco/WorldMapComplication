@@ -2,3 +2,4 @@ xtool/
 .build/
 .watchos/
 *.geojson
+.swift-version
