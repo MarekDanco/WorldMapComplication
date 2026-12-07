@@ -30,8 +30,9 @@ The user keeps the watch in Low Power Mode + airplane mode, so: no network, mini
 - xtool fork with watchOS support: `https://github.com/oacevedo/xtool`, branch
   `feat/experimental-watchos`. Read its `Documentation/xtool.docc/WatchOS.md` and
   `tools/watchos/README.md` first. That branch's sign-in gets HTTP 403 (Android anisette, blocked
-  by Apple). Use the local branch `watchos-on-upstream` in `~/xtool-watch` instead: the fork's
-  commits on upstream main.
+  by Apple). Use branch `watchos-on-upstream` instead: the fork's commits on upstream main.
+  It is checked out in `~/xtool-watch` and published on the user's fork
+  `https://github.com/MarekDanco/xtool` (remote `mine`; `origin` there is Oscar's fork).
 - Build: `xtool dev build` (default triple `arm64_32-apple-watchos`, correct for Series 5).
 - Sign: `xtool dev sign-watch xtool/WorldMap.app --device-info <.watchos/device.json>`.
 - Install: `tools/watchos/watch_device.py --install …` from the fork (pymobiledevice3 11.31.0,

@@ -56,15 +56,12 @@ adds watchOS builds, watch signing and a Python helper that installs onto the wa
 
 As published, that branch can't sign in. It predates upstream's fix for Apple blocking
 Android-based anisette data, so `xtool setup` fails with HTTP 403 at `startMachineProvisioning`.
-The build used here combines the two:
-
-1. Start from upstream xtool `main` at `27c3022`.
-2. Cherry-pick the branch's two watch commits, `6efdb80` and `c46cd6a`. Seven conflicts need resolving by hand.
-3. Add `import XCLIUtils` to `Sources/XToolSupport/DevWatchSignCommand.swift`.
-
-That combined branch isn't published yet. Then build it and set it up:
+Branch [`watchos-on-upstream`](https://github.com/MarekDanco/xtool/tree/watchos-on-upstream)
+combines the two. It is upstream xtool `main` at `27c3022` with the branch's two watch commits
+cherry-picked onto it (`6efdb80` and `c46cd6a`), plus a one-line import fix.
 
 ```bash
+git clone -b watchos-on-upstream https://github.com/MarekDanco/xtool.git ~/xtool-watch
 cd ~/xtool-watch
 swift build --product xtool -c release
 ln -sfn ~/xtool-watch/.build/release/xtool ~/.local/bin/xtool   # a symlink, so a rebuild updates it
