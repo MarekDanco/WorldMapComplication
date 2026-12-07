@@ -11,6 +11,7 @@ struct WorldMapApp: App {
 
 struct ContentView: View {
     @ObservedObject private var store = LocationStore.shared
+    @AppStorage(RequestLog.key) private var requestLog = ""
 
     var body: some View {
         ScrollView {
@@ -34,6 +35,18 @@ struct ContentView: View {
 
                 Toggle("Coordinates on face", isOn: $store.showCoordinates)
                     .font(.footnote)
+
+                if !requestLog.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Complication requests").font(.caption2)
+                        Text(requestLog)
+                            .font(.system(size: 10, design: .monospaced))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 6)
+                }
             }
             .padding(.horizontal, 4)
         }

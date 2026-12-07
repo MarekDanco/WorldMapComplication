@@ -8,10 +8,10 @@ struct WorldMapView: View {
     var marker: (lat: Double, lon: Double)?
     var caption: String? = nil
 
-    // Colours close to Apple's World Clock complication.
-    var dayDot = Color.white.opacity(0.85)
-    var twilightDot = Color.white.opacity(0.45)
-    var nightDot = Color.white.opacity(0.18)
+    // Close to Apple's World Clock complication: white land dots at these opacities.
+    var dayAlpha = 0.85
+    var twilightAlpha = 0.45
+    var nightAlpha = 0.18
     var curve = Color.orange
 
     /// Dot spacing and dot size in device pixels (a Series 5 has 2 pixels per point). Whole
@@ -49,30 +49,44 @@ struct WorldMapView: View {
     }
 
     private func layout(_ size: CGSize) -> MapLayout {
-        MapLayout(size: size, scale: displayScale, pitchPixels: dotPitchPixels, dotPixels: dotPixels)
+        MapLayout(size: size, scale: displayScale, pitchPixels: dotPitchPixels)
     }
 
+    /// Land dots, shaded by the sun's altitude at each dot's centre: day, twilight (down to 12°
+    /// below the horizon) or night. ClockKit archives the drawing of all 144 timeline entries and
+    /// hands it to the watch face, so it has to stay small: each run of neighbouring dots with the
+    /// same shade in a row is one rectangle, filled with a tiled image of a single dot. That is
+    /// at most about 220 rectangles instead of 1,431 dots, and draws the same pixels.
     private func drawLand(in ctx: inout GraphicsContext, size: CGSize) {
         let map = layout(size)
         let land = LandMask.grid(dotCols: map.dotCols, dotRows: map.dotRows)
         let sun = Solar(date: date)
         let top = LandMask.latTop, bottom = LandMask.latBottom
-        let dot = CGSize(width: map.dotSize, height: map.dotSize)
 
-        // Land dots, shaded by sun altitude at the dot's centre; one path per shade.
-        var day = Path(), twilight = Path(), night = Path()
+        var runs = [Path(), Path(), Path()]  // day, twilight, night
         for r in 0..<map.dotRows {
             let lat = top - (Double(r) + 0.5) * (top - bottom) / Double(map.dotRows)
-            for c in 0..<map.dotCols where land[r * map.dotCols + c] {
-                let lon = -180 + (Double(c) + 0.5) * 360 / Double(map.dotCols)
-                let alt = sun.altitude(lat: lat, lon: lon)
-                let rect = CGRect(origin: map.dotOrigin(col: c, row: r), size: dot)
-                if alt > 0 { day.addRect(rect) } else if alt > -12 { twilight.addRect(rect) } else { night.addRect(rect) }
+            var start = 0, shade = -1  // the current run's first column and shade; -1 is sea
+            for c in 0...map.dotCols {  // one past the end, to close the last run
+                var s = -1
+                if c < map.dotCols, land[r * map.dotCols + c] {
+                    let lon = -180 + (Double(c) + 0.5) * 360 / Double(map.dotCols)
+                    let alt = sun.altitude(lat: lat, lon: lon)
+                    s = alt > 0 ? 0 : alt > -12 ? 1 : 2
+                }
+                guard s != shade else { continue }
+                if shade >= 0 { runs[shade].addRect(map.cells(row: r, cols: start..<c)) }
+                start = c
+                shade = s
             }
         }
-        ctx.fill(day, with: .color(dayDot))
-        ctx.fill(twilight, with: .color(twilightDot))
-        ctx.fill(night, with: .color(nightDot))
+        for (path, alpha) in zip(runs, [dayAlpha, twilightAlpha, nightAlpha]) where !path.isEmpty {
+            let tile = DotTile.image(pitchPixels: dotPitchPixels, dotPixels: dotPixels,
+                                     alpha: alpha, scale: displayScale)
+            // A tile can't fail to build in practice; solid runs beat land vanishing.
+            ctx.fill(path, with: tile.map { .tiledImage($0, origin: map.origin) }
+                                 ?? .color(.white.opacity(alpha)))
+        }
     }
 
     /// Terminator curve and saved location: the parts tinted on a coloured face.

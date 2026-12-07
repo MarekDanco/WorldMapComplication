@@ -69,6 +69,16 @@ The user keeps the watch in Low Power Mode + airplane mode, so: no network, mini
   debug builds (`-Onone`) are many times slower. On 2026-12-07, building the dot grid for every view (about 200,000
   bitmap reads; roughly 10 ms on x86, much slower on the S5) left the complication **blank with
   no crash report**. `LandMask.grid` now caches per size.
+- ClockKit also **archives** each entry's SwiftUI drawing and hands it to the face (the SDK exports
+  `CLKComplicationTemplateSwiftUIArchiveErrorDomain`), so size matters as well as speed. The complication sometimes fell
+  back to its name and dashes until a reload from the app (2026-12-07; the app wasn't killed, and the watch had no reports).
+  Suspected cause: ClockKit rebuilding the timeline in the background (about 4 s of CPU) and failing on 144 × 1,431 dot
+  rectangles. `drawLand` now fills runs of same-shade dots with a tiled one-dot image (`DotTile`): at most 223 rectangles
+  per entry, with the same pixels (checked in Python against the per-dot code). Installed 2026-12-07 14:49; the user
+  reports it seems to work, but the blanks were intermittent, so that isn't proof yet.
+  The app's "Complication requests" list (`RequestLog`) shows ClockKit's recent calls, to tell next time whether it asked just before going blank.
+- Watch logs from Linux: `syslog_relay` and `os_trace_relay` streaming return nothing through the companion proxy,
+  and the log-archive download breaks off (`ConnectionTerminatedError`). The process list (`OsTraceService.get_pid_list`) works.
 - Crash logs: `com.apple.crashreportcopymobile` works through the companion proxy (pymobiledevice3's
   `CrashReportsManager` on a `WatchConnection`); symbolize with the toolchain's `llvm-symbolizer`
   (`__TEXT` vmaddr is 0x4000).

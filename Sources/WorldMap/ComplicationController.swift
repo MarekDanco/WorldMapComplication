@@ -32,6 +32,7 @@ final class ComplicationController: NSObject, CLKComplicationDataSource {
 
     func getCurrentTimelineEntry(for complication: CLKComplication,
                                  withHandler handler: @escaping (CLKComplicationTimelineEntry?) -> Void) {
+        RequestLog.add("current entry")
         handler(entry(at: Date(), for: complication))
     }
 
@@ -40,6 +41,7 @@ final class ComplicationController: NSObject, CLKComplicationDataSource {
         // Align to the 10-minute grid so entries land on round times.
         let start = (date.timeIntervalSinceReferenceDate / step).rounded(.down) * step + step
         let count = min(limit, Int(horizon / step))
+        RequestLog.add("\(count) entries (limit \(limit)) from \(RequestLog.time(Date(timeIntervalSinceReferenceDate: start)))")
         handler((0..<count).compactMap { i in
             entry(at: Date(timeIntervalSinceReferenceDate: start + Double(i) * step), for: complication)
         })
@@ -70,6 +72,39 @@ final class ComplicationController: NSObject, CLKComplicationDataSource {
 enum ComplicationReloader {
     static func reload() {
         let server = CLKComplicationServer.sharedInstance()
-        server.activeComplications?.forEach { server.reloadTimeline(for: $0) }
+        let active = server.activeComplications ?? []
+        RequestLog.add("app reload, \(active.count) on face")
+        active.forEach { server.reloadTimeline(for: $0) }
+    }
+}
+
+/// The last few ClockKit requests and app reloads, newest first, shown at the bottom of the app.
+/// Added on 2026-12-07 to find out why the complication sometimes falls back to its name and
+/// dashes until the app reloads it: a request just before that points at ClockKit rebuilding
+/// the timeline in the background and failing; no request points at the face dropping it.
+enum RequestLog {
+    static let key = "requestLog"
+    private static let maxLines = 8
+    private static let lock = NSLock()
+
+    static func add(_ event: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        let defaults = UserDefaults.standard
+        let lines = (defaults.string(forKey: key) ?? "").split(separator: "\n").map(String.init)
+        let line = "\(day(Date())) \(time(Date())) \(event)"
+        defaults.set(([line] + lines).prefix(maxLines).joined(separator: "\n"), forKey: key)
+    }
+
+    static func time(_ date: Date) -> String { timeFormat.string(from: date) }
+    private static func day(_ date: Date) -> String { dayFormat.string(from: date) }
+
+    private static let timeFormat = formatter("HH:mm:ss")
+    private static let dayFormat = formatter("d.M.")
+    private static func formatter(_ format: String) -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = format
+        return f
     }
 }

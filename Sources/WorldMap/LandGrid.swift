@@ -1,4 +1,5 @@
 import CoreGraphics
+import SwiftUI
 import Foundation
 
 extension LandMask {
@@ -51,14 +52,11 @@ struct MapLayout {
 
     let dotCols: Int
     let dotRows: Int
-    /// Dot spacing and size, the dot's inset in its cell, and the map's top-left corner, in
-    /// points; all are whole device pixels.
+    /// Dot spacing and the map's top-left corner, in points; both are whole device pixels.
     let pitch: CGFloat
-    let dotSize: CGFloat
-    let inset: CGFloat
     let origin: CGPoint
 
-    init(size: CGSize, scale: CGFloat, pitchPixels: Int, dotPixels: Int) {
+    init(size: CGSize, scale: CGFloat, pitchPixels: Int) {
         let scale = max(scale, 1)
         let widthPx = Int(size.width * scale), heightPx = Int(size.height * scale)
         var rows = heightPx / pitchPixels
@@ -70,8 +68,6 @@ struct MapLayout {
         dotCols = max(cols, 1)
         dotRows = max(rows, 1)
         pitch = CGFloat(pitchPixels) / scale
-        dotSize = CGFloat(dotPixels) / scale
-        inset = CGFloat((pitchPixels - dotPixels) / 2) / scale
         origin = CGPoint(x: CGFloat((widthPx - dotCols * pitchPixels) / 2) / scale,
                          y: CGFloat((heightPx - dotRows * pitchPixels) / 2) / scale)
     }
@@ -87,9 +83,48 @@ struct MapLayout {
                        y: origin.y + CGFloat((top - lat) / (top - bottom)) * height)
     }
 
-    /// The top-left corner of a dot.
-    func dotOrigin(col: Int, row: Int) -> CGPoint {
-        CGPoint(x: origin.x + CGFloat(col) * pitch + inset,
-                y: origin.y + CGFloat(row) * pitch + inset)
+    /// Whole cells `cols` of row `row`, gaps between dots included. Filled with `DotTile`
+    /// tiled from `origin`, they show as separate dots.
+    func cells(row: Int, cols: Range<Int>) -> CGRect {
+        CGRect(x: origin.x + CGFloat(cols.lowerBound) * pitch, y: origin.y + CGFloat(row) * pitch,
+               width: CGFloat(cols.count) * pitch, height: pitch)
     }
+}
+
+/// One map cell as an image: `pitchPixels` square, with a `dotPixels` square white dot centred
+/// on whole pixels (top-left when the gap is odd) at the given opacity. Tiled from the map's
+/// corner, it puts a crisp dot in every cell. Cached, so every timeline entry shares one image.
+enum DotTile {
+    static func image(pitchPixels: Int, dotPixels: Int, alpha: Double, scale: CGFloat) -> Image? {
+        let key = "\(pitchPixels) \(dotPixels) \(alpha) \(scale)"
+        lock.lock()
+        defer { lock.unlock() }
+        if let image = cache[key] { return image }
+
+        let pitch = max(pitchPixels, 1), dot = min(max(dotPixels, 1), pitch)
+        let inset = (pitch - dot) / 2
+        // Premultiplied RGBA, rows top first: white at `alpha` is (a, a, a, a).
+        let a = UInt8((min(max(alpha, 0), 1) * 255).rounded())
+        var pixels = [UInt8](repeating: 0, count: pitch * pitch * 4)
+        for y in inset..<inset + dot {
+            for x in inset..<inset + dot {
+                let i = (y * pitch + x) * 4
+                pixels[i] = a; pixels[i + 1] = a; pixels[i + 2] = a; pixels[i + 3] = a
+            }
+        }
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let cg = CGImage(width: pitch, height: pitch, bitsPerComponent: 8, bitsPerPixel: 32,
+                               bytesPerRow: pitch * 4, space: space,
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                               provider: provider, decode: nil, shouldInterpolate: false,
+                               intent: .defaultIntent)
+        else { return nil }
+        let image = Image(decorative: cg, scale: max(scale, 1)).interpolation(.none)
+        cache[key] = image
+        return image
+    }
+
+    private static let lock = NSLock()
+    private static var cache: [String: Image] = [:]
 }
