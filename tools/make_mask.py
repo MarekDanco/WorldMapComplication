@@ -9,7 +9,7 @@ from shapely.geometry import Point, shape
 from shapely.prepared import prep
 
 src, out = sys.argv[1], sys.argv[2]
-cols, rows = (int(sys.argv[3]), int(sys.argv[4])) if len(sys.argv) > 4 else (72, 24)
+cols, rows = (int(sys.argv[3]), int(sys.argv[4])) if len(sys.argv) > 4 else (96, 32)
 lat_top, lat_bot = (float(sys.argv[5]), float(sys.argv[6])) if len(sys.argv) > 6 else (78.0, -58.0)
 
 geoms = [prep(shape(f["geometry"])) for f in json.load(open(src))["features"]]

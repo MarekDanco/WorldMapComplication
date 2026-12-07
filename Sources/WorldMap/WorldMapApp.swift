@@ -22,6 +22,8 @@ struct ContentView: View {
 
                 Text(formatCoordinates(lat: store.latitude, lon: store.longitude))
                     .font(.system(.footnote, design: .monospaced))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 if !store.hasFix {
                     Text("Default: Prague").font(.caption2).foregroundStyle(.secondary)
                 }

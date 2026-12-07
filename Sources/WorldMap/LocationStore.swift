@@ -18,6 +18,14 @@ final class LocationStore: NSObject, ObservableObject, CLLocationManagerDelegate
     }
     @Published var status = ""
 
+    /// Stop listening once a fix is this good (metres). Open-sky GPS on the watch gets 5–15 m.
+    private let goodEnough: CLLocationAccuracy = 30
+    /// Give up waiting after this long and keep the best fix seen. In airplane mode the
+    /// watch has GPS only (no Wi-Fi or phone help), and a cold start can take a minute.
+    private let maxWait: TimeInterval = 60
+    private var best: CLLocation?
+    private var deadline: DispatchWorkItem?
+
     override init() {
         // Defaults to Prague until the first fix.
         hasFix = defaults.object(forKey: "lat") != nil
@@ -26,42 +34,80 @@ final class LocationStore: NSObject, ObservableObject, CLLocationManagerDelegate
         showCoordinates = defaults.bool(forKey: "showCoordinates")
         super.init()
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyKilometer
+        manager.desiredAccuracy = kCLLocationAccuracyBest
     }
 
     func requestFix() {
+        guard deadline == nil else { return }  // already listening
         status = "Locating…"
-        if manager.authorizationStatus == .notDetermined {
-            manager.requestWhenInUseAuthorization()
-        } else {
-            manager.requestLocation()
+        switch manager.authorizationStatus {
+        case .notDetermined: manager.requestWhenInUseAuthorization()
+        case .denied, .restricted: status = "Location access denied"
+        default: startListening()
         }
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         switch manager.authorizationStatus {
         case .authorizedWhenInUse, .authorizedAlways:
-            if status == "Locating…" { manager.requestLocation() }
+            if status == "Locating…" { startListening() }
         case .denied, .restricted:
             status = "Location access denied"
         default: break
         }
     }
 
+    private func startListening() {
+        best = nil
+        let work = DispatchWorkItem { [weak self] in self?.finish() }
+        deadline = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + maxWait, execute: work)
+        manager.startUpdatingLocation()
+    }
+
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let loc = locations.last else { return }
         DispatchQueue.main.async {
-            self.latitude = loc.coordinate.latitude
-            self.longitude = loc.coordinate.longitude
-            self.hasFix = true
-            self.defaults.set(self.latitude, forKey: "lat")
-            self.defaults.set(self.longitude, forKey: "lon")
-            self.status = "Updated"
-            ComplicationReloader.reload()
+            guard self.deadline != nil else { return }
+            // Skip invalid fixes and stale cached ones from before this request.
+            for loc in locations where loc.horizontalAccuracy >= 0 && loc.timestamp.timeIntervalSinceNow > -30 {
+                if loc.horizontalAccuracy < self.best?.horizontalAccuracy ?? .infinity { self.best = loc }
+            }
+            guard let best = self.best else { return }
+            self.status = "Locating… ±\(Int(best.horizontalAccuracy.rounded())) m"
+            // With Precise Location off, fixes stay kilometres wide, so waiting is pointless.
+            if best.horizontalAccuracy <= self.goodEnough || manager.accuracyAuthorization == .reducedAccuracy {
+                self.finish()
+            }
         }
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        DispatchQueue.main.async { self.status = "No fix: \(error.localizedDescription)" }
+        // locationUnknown just means "no fix yet"; GPS keeps trying until the deadline.
+        if (error as? CLError)?.code == .locationUnknown { return }
+        DispatchQueue.main.async {
+            self.best = nil
+            self.finish()
+            self.status = "No fix: \(error.localizedDescription)"
+        }
+    }
+
+    private func finish() {
+        deadline?.cancel()
+        deadline = nil
+        manager.stopUpdatingLocation()
+        guard let loc = best else {
+            status = "No fix within \(Int(maxWait)) s. Try outdoors."
+            return
+        }
+        best = nil
+        latitude = loc.coordinate.latitude
+        longitude = loc.coordinate.longitude
+        hasFix = true
+        defaults.set(latitude, forKey: "lat")
+        defaults.set(longitude, forKey: "lon")
+        status = manager.accuracyAuthorization == .reducedAccuracy
+            ? "Approximate (±\(Int(loc.horizontalAccuracy / 1000)) km): Precise Location is off for World Map"
+            : "Updated, ±\(Int(loc.horizontalAccuracy.rounded())) m"
+        ComplicationReloader.reload()
     }
 }

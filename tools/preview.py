@@ -54,7 +54,7 @@ orange = (255, 159, 10)
 
 top = 0
 if caption:
-    lat_s = f"{abs(mlat):.2f}°{'N' if mlat >= 0 else 'S'} {abs(mlon):.2f}°{'E' if mlon >= 0 else 'W'}"
+    lat_s = f"{abs(mlat):.4f}°{'N' if mlat >= 0 else 'S'} {abs(mlon):.4f}°{'E' if mlon >= 0 else 'W'}"
     d.text((0, 0), lat_s, fill=orange, font_size=13 * S)
     top = 17
 mh = H - top
@@ -94,7 +94,7 @@ for i in range(121):
 d.line(pts, fill=orange, width=int(1.5 * S))
 
 px, py = X(mlon), Y(min(lat_top, max(lat_bot, mlat)))
-d.ellipse([(px - 3.5) * S, (py - 3.5) * S, (px + 3.5) * S, (py + 3.5) * S], fill="black")
-d.ellipse([(px - 2) * S, (py - 2) * S, (px + 2) * S, (py + 2) * S], fill=orange)
+d.ellipse([(px - 2.25) * S, (py - 2.25) * S, (px + 2.25) * S, (py + 2.25) * S], fill="black")
+d.ellipse([(px - 1.25) * S, (py - 1.25) * S, (px + 1.25) * S, (py + 1.25) * S], fill=orange)
 
 img.save(sys.argv[2])

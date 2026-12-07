@@ -58,7 +58,15 @@ python3 -m venv .watchos/venv
 .watchos/venv/bin/python tools/watchos/watch_device.py --pair --device-info .watchos/device.json
 ```
 
-Accept the **Trust** prompt on the watch (rerun if it takes > 30 s). Then:
+Accept the **Trust** prompt on the watch (rerun if it takes > 30 s).
+
+> **On Linux the first `--pair` ends with `Deployment stopped: BadDevError` even though pairing worked
+> (seen 2026-12-07).** pymobiledevice3 saves the pair record to `.watchos/watch-pairing/` first, then
+> also hands it to usbmuxd under the watch's UDID but the iPhone's device ID. Linux usbmuxd rejects
+> that mismatch (Apple's Windows service doesn't). If the `.plist` is there, just rerun without
+> `--pair`: `… watch_device.py --device-info .watchos/device.json`. It should print `"watch_connected": true`.
+
+Then:
 
 ```bash
 .watchos/venv/bin/python tools/watchos/watch_device.py --reveal-developer-mode
@@ -87,7 +95,7 @@ access. Then long-press the face → **Edit** → complications → bottom slot 
 
 ## Tweaking
 
-- Dot density and map extent: `python3 tools/make_mask.py land110.geojson Sources/WorldMap/LandMask.swift 72 24 78 -58`
+- Dot density and map extent: `python3 tools/make_mask.py land110.geojson Sources/WorldMap/LandMask.swift 96 32 78 -58`
   (cols, rows, top lat, bottom lat). Get the land outlines from
   `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_land.geojson`.
 - Preview without a watch: `python3 tools/preview.py Sources/WorldMap/LandMask.swift out.png 2026-12-05T09:58:00Z [lat lon] [--caption]`
@@ -95,6 +103,11 @@ access. Then long-press the face → **Edit** → complications → bottom slot 
 - Colours: the properties at the top of `WorldMapView`.
 
 ## Known risks (untested combination)
+
+- **The linker has a bug on arm64_32** (LLD, which the Linux Darwin SDK uses; seen 2026-12-07).
+  It can zero the first 4 bytes of the app's `__data`, which crashes the app at launch. The
+  `LLDGuard` target and the linker flags in `Package.swift` work around it. Keep them if you
+  copy this project as a template for another arm64_32 watch app.
 
 - The fork's watch install was validated from **Windows** on an Ultra 2 (arm64).
   Linux USB and Series 5 (arm64_32, watchOS 10) haven't been tested by anyone yet.
