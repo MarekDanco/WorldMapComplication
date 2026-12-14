@@ -33,12 +33,22 @@ struct Solar {
         subsolarLongitude = lon
     }
 
-    /// Sun altitude in degrees at a point (ignores refraction).
-    func altitude(lat: Double, lon: Double) -> Double {
+    /// The stretch of meridian `lon` where the sun is lower than `altitude` degrees (at most 0),
+    /// as a centre latitude and a half-width, in degrees. Along the meridian's whole great circle
+    /// the sun's altitude falls toward one point, the farthest from the sun, and the stretch is
+    /// centred there; latitudes past ±90 run on over the pole. A half-width of 0 means the sun is
+    /// never that low on this meridian.
+    func darkArc(lon: Double, below altitude: Double) -> (centre: Double, halfWidth: Double) {
         let r = Double.pi / 180
-        let s = sin(lat * r) * sin(declination * r)
-              + cos(lat * r) * cos(declination * r) * cos((lon - subsolarLongitude) * r)
-        return asin(max(-1, min(1, s))) / r
+        // Along the great circle, sin(altitude) = a·sin(φ) + b·cos(φ) = R·sin(φ + atan2(b, a)),
+        // lowest at φ = -90° - atan2(b, a), and below sin(altitude) within acos(q) of there.
+        let a = sin(declination * r), b = cos(declination * r) * cos((lon - subsolarLongitude) * r)
+        let amplitude = (a * a + b * b).squareRoot()
+        guard amplitude > 1e-9 else { return (0, 0) }  // the sun is on the horizon all along it
+        var centre = -90 - atan2(b, a) / r
+        if centre <= -180 { centre += 360 }
+        let q = -sin(altitude * r) / amplitude
+        return (centre, q >= 1 ? 0 : acos(max(-1, q)) / r)
     }
 
     /// Latitude of the day/night line at a given longitude.

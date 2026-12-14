@@ -2,7 +2,7 @@
 
 Hobby project: a custom complication for an **Apple Watch Series 5** (watchOS 10, arm64_32),
 built entirely on **Ubuntu** with a free Apple ID. It replaces the large World Clock
-complication in the bottom slot of the **Modular Compact** face: keep the dotted world map
+complication in the bottom slot of the **Modular Compact** face: keep the world map
 and the day/night curve, but drop the useless "PRA 10:58, +0HRS" text line.
 Coordinates can optionally be shown (toggle in the app).
 
@@ -20,15 +20,28 @@ The user keeps the watch in Low Power Mode + airplane mode, so: no network, mini
   until a fix is within 30 m, or for 60 s at most (best fix kept), then turns GPS off.
   Coordinates show 4 decimals (about 11 m).
 - Land mask: Natural Earth 110m land as a 720×272 bitmap in 0.5° cells, 78°N–58°S
-  (`tools/make_mask.py` → `Sources/WorldMap/LandMask.swift`, base64). The dot grid is built when
-  drawing (`LandGrid.swift`): 3 px pitch, 2 px dots, on whole device pixels, which gives 114×36
-  dots on the 44 mm complication. The earlier fixed grid had a fractional pitch (96×32 in 342 px)
-  and smeared half the dots. A dot is land if ≥ 25 % of the fine cells under it are.
-- Map shape: the map keeps the 44 mm complication's own 19:6 shape. That stretches continents
-  about 20 % sideways versus equirectangular, which the user accepted (2026-12-07) over cropping to
-  72°N–42°S. With the coordinates line on, the map shrinks (76×24 dots) instead of flattening.
-- `tools/preview.py` is a Python port of the rendering. It matched Apple's own
-  World Clock map on 2026-12-05 09:58 UTC.
+  (`tools/make_mask.py` → `Sources/WorldMap/LandMask.swift`, base64). `LandMask.coverage` (`LandGrid.swift`)
+  turns it into each map cell's land share, on whole device pixels.
+- **Full resolution (2026-12-14, on the wrist for the user to judge):** land is solid at 342×108 px on the
+  44 mm complication, each pixel's opacity following its land share (anti-aliased coastlines; hard ones looked
+  worse). Before, it was dots: 3 px pitch, 2 px dots, 114×36, a dot being land at ≥ ⅓ (¼ before 2026-12-14).
+  `dotPitchPixels = 3, dotPixels = 2` in `WorldMapView` still gives that dotted map. The user asked why the
+  dots were so coarse; they were only there to copy Apple's World Clock look. Land opacity is day 0.6,
+  twilight 0.3, night 0.11: about the same light (so OLED power) as the dots' 0.85/0.45/0.18, which lit 4
+  pixels in 9. 0.72/0.36/0.14 and the old values were shown in previews as brighter options.
+- Projection (2026-12-14): Mercator rows over 72°N–52°S (`MapProjection` in `LandGrid.swift`); columns
+  stay evenly spaced. The user wanted Europe bigger: it is 16×14 dots (now ~48×42 px), up from 16×9 on the earlier
+  equirectangular map, and Africa is shorter. Africa lies right under Europe, so widening Europe widens
+  Africa too; only rows can favour Europe. The user saw and turned down "lens" projections (more rows
+  and/or columns around Europe) and Mercator with extra rows at 52°N, in favour of plain Mercator.
+  The bitmap still covers 78°N–58°S, so the crop can move within that without regenerating it.
+  At full resolution the user found the bottom "empty", saw 72°N–45°S, 72°N–40°S and 75°N–40°S (land
+  filling the bottom edge), and still kept 72°N–52°S (2026-12-14).
+- Map shape: the map keeps the 44 mm complication's own 19:6 shape, which flattens Mercator's shapes
+  to about 70 % of their height. With the coordinates line on, the map shrinks (228×72 px) instead
+  of flattening.
+- `tools/preview.py` is a Python port of the rendering; its land coverage matches the Swift code's exactly,
+  and its dark-side arcs to 1e-5° (checked 2026-12-14 by compiling the Swift on Linux). Its equirectangular version matched Apple's own World Clock map on 2026-12-05 09:58 UTC.
 
 ## Toolchain
 - xtool fork with watchOS support: `https://github.com/oacevedo/xtool`, branch
@@ -73,9 +86,18 @@ The user keeps the watch in Low Power Mode + airplane mode, so: no network, mini
   `CLKComplicationTemplateSwiftUIArchiveErrorDomain`), so size matters as well as speed. The complication sometimes fell
   back to its name and dashes until a reload from the app (2026-12-07; the app wasn't killed, and the watch had no reports).
   Suspected cause: ClockKit rebuilding the timeline in the background (about 4 s of CPU) and failing on 144 × 1,431 dot
-  rectangles. `drawLand` now fills runs of same-shade dots with a tiled one-dot image (`DotTile`): at most 223 rectangles
-  per entry, with the same pixels (checked in Python against the per-dot code). Installed 2026-12-07 14:49; the user
-  reports it seems to work, but the blanks were intermittent, so that isn't proof yet.
+  rectangles. From 2026-12-07 `drawLand` filled runs of same-shade dots with a tiled one-dot image (at most 223
+  rectangles per entry); the user reported it seemed to work, but the blanks were intermittent, so that isn't proof.
+  Since 2026-12-14 (full resolution) each entry is three `.tiledImage` fills of one cached land image (`LandImage`,
+  342×108 RGBA, white, opacity = land share): the whole map at night opacity, then the parts where the sun is above
+  −12° and above 0° (`MapLayout.litSide`, even-odd, 247 points) at opacities that stack to twilight and day.
+  Unknown: how ClockKit's archive stores the image (per entry or shared; WidgetKit rejects images larger than about
+  the widget's own pixel area, and this one is exactly that). If it goes blank, suspect the image first.
+- **On a tinted face, only opacity counts.** watchOS keeps each pixel's opacity and paints it white or in the face
+  colour, so anything drawn dark shows up bright: the first full-res build darkened night with translucent black
+  shapes, and the user saw the night side white (2026-12-14). Encode brightness as the opacity of white.
+- The same build drew the land with `ctx.draw(image, in:)`, and the user found the complication smaller on the face
+  (fine in the app). The tiled-image fill had kept the dotted map's size, so the land now uses that; not yet confirmed.
   The app's "Complication requests" list (`RequestLog`) shows ClockKit's recent calls, to tell next time whether it asked just before going blank.
 - Watch logs from Linux: `syslog_relay` and `os_trace_relay` streaming return nothing through the companion proxy,
   and the log-archive download breaks off (`ConnectionTerminatedError`). The process list (`OsTraceService.get_pid_list`) works.

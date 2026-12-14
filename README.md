@@ -1,8 +1,8 @@
 # World Map complication for Apple Watch, built on Linux
 
-![The complication at 4× scale: dotted world map, day/night shading, the terminator curve and a location marker over Prague](tools/preview-example.png)
+![The complication at 4× scale: world map, day/night shading, the terminator curve and a location marker over Prague](tools/preview-example.png)
 
-A watch-face complication that shows a dotted world map with live day and night shading,
+A watch-face complication that shows a world map with live day and night shading,
 the curve where the two meet, and a dot for your location. It is meant for the large
 bottom slot of the **Modular Compact** face. It replaces Apple's World Clock complication
 and drops its text line ("PRA 10:58, +0HRS"). Coordinates can be shown instead, if you
@@ -13,6 +13,11 @@ no Mac.
 
 ## Features
 
+- **Full-resolution map.** Land is drawn on every pixel of the slot (342×108 on a 44 mm watch),
+  with smooth coastlines, and shows day, twilight and night by brightness. Its brightness is set to
+  give off about as much light as the earlier dotted map, so it costs no more battery on the OLED screen.
+- **More room for Europe.** The rows follow the Mercator projection, cut at 72°N and 52°S, so
+  Europe is about half again as tall as on a plain latitude–longitude map, and Africa is shorter.
 - **No network and almost no battery.** The sun's position is computed on the watch
   (NOAA's low-precision formulas). The complication gets 24 hours of map states at
   10-minute steps up front, so it never wakes the app in the background.
@@ -20,13 +25,15 @@ no Mac.
   It works in airplane mode. The app listens until it has a fix within 30 m (60 s at most),
   then switches the GPS off. Until then the default location is Prague.
 - **Follows the face colour.** On a single-colour face the curve, the marker and the
-  coordinates take the face's colour. On a multicolour face the curve is orange.
+  coordinates take the face's colour, and the land stays grey. On a multicolour face the curve
+  is orange.
 - **Optional coordinates**, to 4 decimals (about 11 m). Switch them on in the app.
 
 ## Status
 
 Works on an Apple Watch Series 5 (44 mm, watchOS 10.6.2), installed from Ubuntu
-through an iPhone over USB. Checked on the wrist on 2026-12-07.
+through an iPhone over USB. Checked on the wrist on 2026-12-07; the full-resolution map
+on 2026-12-14.
 
 - **Series 5 is the target.** It is `arm64_32` and its last watchOS is 10. Newer watches
   should work in principle but haven't been tried.
@@ -34,6 +41,9 @@ through an iPhone over USB. Checked on the wrist on 2026-12-07.
   that WidgetKit complications need. ClockKit is deprecated, but it still works on watchOS 10,
   and its complications live in the app itself.
 - **Free Apple ID signatures last 7 days.** See [Renewing every 7 days](#renewing-every-7-days).
+- **The slot has a fixed size.** The face decides where the complication goes and how big it
+  is: 171×54 points on Modular Compact on a 44 mm watch. The map has that shape and fills it
+  edge to edge; the empty space below it belongs to the face.
 
 ## Requirements
 
@@ -130,16 +140,22 @@ Developer account ($99/year) signs for a year instead.
 
 ## Customising
 
-- **Colours:** the properties at the top of `WorldMapView` in `Sources/WorldMap/WorldMapView.swift`.
-- **Dot spacing and size:** `dotPitchPixels` and `dotPixels` in `WorldMapView`, in device pixels.
-  The app fits as many dots as the canvas holds at that spacing, always on whole pixels, so dots
-  stay crisp. The map keeps one shape (19:6) and shrinks when the coordinates line is on.
-- **Map extent:** download the land outlines from
+- **Colours and brightness:** the properties at the top of `WorldMapView` in
+  `Sources/WorldMap/WorldMapView.swift`. Set brightness with opacity, never with dark colours: on a
+  single-colour face watchOS keeps only each pixel's opacity, so anything dark shows up bright.
+- **Dotted map:** the land is drawn at full resolution, every device pixel. For a dotted map like
+  Apple's, set `dotPitchPixels = 3` and `dotPixels = 2` in `WorldMapView` (dot spacing and size, in
+  device pixels), and raise the opacities to about 0.85, 0.45 and 0.18. The map keeps one shape
+  (19:6) and shrinks when the coordinates line is on.
+- **Projection and map extent:** the map uses Mercator rows, which make Europe taller than an
+  equirectangular map would, cut at 72°N and 52°S. Both are in `MapProjection` in
+  `Sources/WorldMap/LandGrid.swift` (mirror a change in `tools/preview.py`). The land bitmap covers
+  78°N–58°S; to go beyond that, download the land outlines from
   `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_land.geojson`,
   install `shapely` (version 2), then run
   `python3 tools/make_mask.py ne_110m_land.geojson Sources/WorldMap/LandMask.swift 0.5 78 -58`.
   The arguments are the cell size in degrees, the top latitude and the bottom latitude.
-- **Preview without a watch:** after `pip install pillow`, run
+- **Preview without a watch:** after `pip install pillow numpy`, run
   `python3 tools/preview.py Sources/WorldMap/LandMask.swift out.png 2026-12-07T10:00:00Z [lat lon] [--caption]`.
   It is a Python port of the drawing code and renders at 4× the 44 mm size.
 
@@ -172,7 +188,7 @@ Developer account ($99/year) signs for a year instead.
 | `Sources/WorldMap/Solar.swift` | Sun position (NOAA formulas) |
 | `Sources/WorldMap/LocationStore.swift` | GPS fix on request, saved settings |
 | `Sources/WorldMap/LandMask.swift` | Generated land bitmap (`tools/make_mask.py`) |
-| `Sources/WorldMap/LandGrid.swift` | Turns the bitmap into a pixel-exact dot grid for the canvas |
+| `Sources/WorldMap/LandGrid.swift` | Projection, and the bitmap turned into a pixel-exact land image |
 | `Sources/LLDGuard/`, `Support/lld-order.txt` | Workaround for the linker bug |
 | `Support/Info.plist`, `xtool.yml` | App metadata and xtool config |
 | `tools/renew.sh` | Build, sign and install |

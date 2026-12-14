@@ -1,23 +1,25 @@
 import ClockKit
 import SwiftUI
 
-/// Dotted world map with live day/night shading, the terminator curve
+/// World map with live day/night shading, the terminator curve
 /// and a marker for the saved location. Draws at any size.
 struct WorldMapView: View {
     let date: Date
     var marker: (lat: Double, lon: Double)?
     var caption: String? = nil
 
-    // Close to Apple's World Clock complication: white land dots at these opacities.
-    var dayAlpha = 0.85
-    var twilightAlpha = 0.45
-    var nightAlpha = 0.18
+    // Land is white at these opacities. They give off about as much light as the dotted map's
+    // 0.85, 0.45 and 0.18, which lit only 4 pixels in 9; an OLED's power follows its light.
+    var dayAlpha = 0.6
+    var twilightAlpha = 0.3
+    var nightAlpha = 0.11
     var curve = Color.orange
 
-    /// Dot spacing and dot size in device pixels (a Series 5 has 2 pixels per point). Whole
-    /// pixels keep every dot crisp and evenly spaced; with fractions, some dots smear over two.
-    var dotPitchPixels = 3
-    var dotPixels = 2
+    /// Land cell spacing and dot size in device pixels (a Series 5 has 2 pixels per point).
+    /// Equal values draw solid land at full resolution with smooth coastlines (since 2026-12-14);
+    /// 3 and 2 give the earlier dotted map. Whole pixels keep every dot crisp and evenly spaced.
+    var dotPitchPixels = 1
+    var dotPixels = 1
 
     @Environment(\.complicationRenderingMode) private var renderingMode
     @Environment(\.displayScale) private var displayScale
@@ -39,7 +41,7 @@ struct WorldMapView: View {
                     .complicationForeground()
             }
             // Two layers, so only the curve and marker take the face colour;
-            // the land dots stay grey and keep showing day and night by brightness.
+            // the land stays grey and keeps showing day and night by brightness.
             ZStack {
                 Canvas { ctx, size in drawLand(in: &ctx, size: size) }
                 Canvas { ctx, size in drawOverlay(in: &ctx, size: size) }
@@ -52,41 +54,35 @@ struct WorldMapView: View {
         MapLayout(size: size, scale: displayScale, pitchPixels: dotPitchPixels)
     }
 
-    /// Land dots, shaded by the sun's altitude at each dot's centre: day, twilight (down to 12°
-    /// below the horizon) or night. ClockKit archives the drawing of all 144 timeline entries and
-    /// hands it to the watch face, so it has to stay small: each run of neighbouring dots with the
-    /// same shade in a row is one rectangle, filled with a tiled image of a single dot. That is
-    /// at most about 220 rectangles instead of 1,431 dots, and draws the same pixels.
+    /// Land in three brightnesses: day, twilight (down to 12° below the horizon) and night.
+    /// Brightness is opacity only: a tinted face keeps just each pixel's opacity and paints it
+    /// white or in the face colour, so anything drawn dark shows up bright (black shapes over the
+    /// night side came out white on 2026-12-14). ClockKit also archives the drawing of all 144
+    /// timeline entries for the face, so each must stay small: here it is three fills of one
+    /// cached land image at any resolution. Night covers the whole map; twilight and day, on
+    /// top, add to it where the sun is higher.
     private func drawLand(in ctx: inout GraphicsContext, size: CGSize) {
         let map = layout(size)
-        let land = LandMask.grid(dotCols: map.dotCols, dotRows: map.dotRows)
+        guard let land = LandImage.image(dotCols: map.dotCols, dotRows: map.dotRows,
+                                         pitchPixels: dotPitchPixels, dotPixels: dotPixels,
+                                         scale: displayScale)
+        else { return }
+        // Tiled from the map's corner, the image lies exactly once over the map. A tiled-image
+        // fill kept its size on the face (the dotted map's dot tile); a plain image draw seemed
+        // to come out smaller there (2026-12-14).
+        let shading = GraphicsContext.Shading.tiledImage(land, origin: map.origin)
         let sun = Solar(date: date)
-        let top = LandMask.latTop, bottom = LandMask.latBottom
+        // White layers stack as 1 - (1 - a)(1 - b); these steps bring full land to each brightness.
+        let twilightStep = (twilightAlpha - nightAlpha) / max(1 - nightAlpha, 0.01)
+        let dayStep = (dayAlpha - twilightAlpha) / max(1 - twilightAlpha, 0.01)
+        let evenOdd = FillStyle(eoFill: true)
 
-        var runs = [Path(), Path(), Path()]  // day, twilight, night
-        for r in 0..<map.dotRows {
-            let lat = top - (Double(r) + 0.5) * (top - bottom) / Double(map.dotRows)
-            var start = 0, shade = -1  // the current run's first column and shade; -1 is sea
-            for c in 0...map.dotCols {  // one past the end, to close the last run
-                var s = -1
-                if c < map.dotCols, land[r * map.dotCols + c] {
-                    let lon = -180 + (Double(c) + 0.5) * 360 / Double(map.dotCols)
-                    let alt = sun.altitude(lat: lat, lon: lon)
-                    s = alt > 0 ? 0 : alt > -12 ? 1 : 2
-                }
-                guard s != shade else { continue }
-                if shade >= 0 { runs[shade].addRect(map.cells(row: r, cols: start..<c)) }
-                start = c
-                shade = s
-            }
-        }
-        for (path, alpha) in zip(runs, [dayAlpha, twilightAlpha, nightAlpha]) where !path.isEmpty {
-            let tile = DotTile.image(pitchPixels: dotPitchPixels, dotPixels: dotPixels,
-                                     alpha: alpha, scale: displayScale)
-            // A tile can't fail to build in practice; solid runs beat land vanishing.
-            ctx.fill(path, with: tile.map { .tiledImage($0, origin: map.origin) }
-                                 ?? .color(.white.opacity(alpha)))
-        }
+        ctx.opacity = nightAlpha
+        ctx.fill(Path(map.rect), with: shading)
+        ctx.opacity = max(twilightStep, 0)
+        ctx.fill(map.litSide(of: sun, above: -12), with: shading, style: evenOdd)
+        ctx.opacity = max(dayStep, 0)
+        ctx.fill(map.litSide(of: sun, above: 0), with: shading, style: evenOdd)
     }
 
     /// Terminator curve and saved location: the parts tinted on a coloured face.
